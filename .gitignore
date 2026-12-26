@@ -1,0 +1,12 @@
+# 실제 현장 사진과 결과물이 실수로 올라가지 않게 막음
+*.jpg
+*.jpeg
+*.png
+*.heic
+*.xls
+*.xlsx
+*.xlsm
+*.hwp
+*.hwpx
+!src/template.hwpx
+*.pdf

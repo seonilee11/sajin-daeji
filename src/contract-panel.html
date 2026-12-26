@@ -1,0 +1,53 @@
+<style>
+.ct{border:1px solid var(--line);border-radius:var(--r);margin:0 0 14px;background:var(--sunk)}
+.ct>summary{cursor:pointer;padding:10px 12px;font-weight:600}
+.ct-in{padding:0 12px 12px}
+.ct p{margin:0 0 8px;color:var(--muted);font-size:13px}
+.ct textarea{width:100%;box-sizing:border-box;min-height:110px;resize:vertical;font:inherit;font-size:13px;padding:8px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+.ct-row{display:grid;grid-template-columns:110px minmax(0,1fr);gap:4px 10px;align-items:center;margin-top:10px}
+.ct-row label{font-size:13px;font-weight:600}
+.ct-row input{width:100%;box-sizing:border-box;font:inherit;padding:7px 9px;border:1px solid var(--line);border-radius:6px;background:var(--surface);color:var(--ink)}
+.ct-row small{grid-column:2;color:var(--muted);font-size:12px;overflow-wrap:anywhere}
+.ct-row.none small{color:var(--warn)}
+.ct-act{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-top:12px}
+</style>
+<details class="ct" id="ct">
+  <summary>계약서에서 불러오기</summary>
+  <div class="ct-in">
+    <p>사진이나 스캔한 계약서는 같은 폴더의 <b>contract-ocr.bat</b>으로 먼저 읽습니다(윈도우 10·11). 한글이나 PDF에서 글자를 복사해 붙여넣어도 됩니다.</p>
+    <textarea id="ctText" aria-label="계약서 글자" placeholder="여기를 누르고 Ctrl+V"></textarea>
+    <div id="ctRows"></div>
+    <div class="ct-act" id="ctAct" hidden><button type="button" class="btn" id="ctApply">확인했으면 칸에 채우기</button><span id="ctMsg" role="status"></span></div>
+  </div>
+</details>
+<script>
+/*CONTRACT_JS*/
+(() => {
+  const NAMES = { contract: "공사명", location: "위치", company: "시공사", address: "시공사 주소", ceo: "대표자", recipient: "제출처(발주자)" };
+  const el = id => document.getElementById(id);
+  const keys = () => Object.keys(NAMES).filter(k => el(k) && getComputedStyle(el(k).closest("label")).display !== "none");
+  const rows = el("ctRows"), msg = el("ctMsg");
+  el("ctText").addEventListener("input", () => {
+    const text = el("ctText").value; rows.textContent = ""; msg.textContent = ""; el("ctAct").hidden = !text.trim();
+    if (!text.trim()) return;
+    const got = ContractReader.read(text);
+    for (const k of keys()) {
+      const row = document.createElement("div"), lab = document.createElement("label"), inp = document.createElement("input"), src = document.createElement("small");
+      row.className = "ct-row" + (got[k] ? "" : " none"); inp.id = "ct_" + k; inp.dataset.key = k; lab.htmlFor = inp.id; lab.textContent = NAMES[k];
+      inp.value = got[k] ? got[k].value + (k === "ceo" ? "  (인)" : "") : "";
+      src.textContent = got[k] ? "계약서: " + got[k].line.replace(/\t/g, "  ") : "찾지 못했습니다. 비워 두면 지금 칸을 그대로 둡니다.";
+      row.append(lab, inp, src); rows.append(row);
+    }
+  });
+  el("ctApply").addEventListener("click", () => {
+    let n = 0;
+    for (const inp of rows.querySelectorAll("input")) {
+      const v = inp.value.trim(); if (!v) continue;
+      const t = el(inp.dataset.key); t.value = v; n++;
+      t.dispatchEvent(new Event("input", { bubbles: true })); t.dispatchEvent(new Event("change", { bubbles: true }));
+    }
+    el("ctText").value = ""; rows.textContent = "";
+    msg.textContent = n ? n + "칸을 채웠습니다. 아래 공사 정보를 한 번 더 확인하세요." : "채운 칸이 없습니다.";
+  });
+})();
+</script>

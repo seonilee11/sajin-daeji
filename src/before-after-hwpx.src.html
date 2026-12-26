@@ -1,0 +1,900 @@
+<!DOCTYPE html>
+<!-- 사진대지 만들기 / Copyright (C) 2026 HS LABS / SPDX-License-Identifier: GPL-3.0-only -->
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>한글 사진대지 만들기</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<script>window.__MODE="hwpx";document.documentElement.dataset.mode="hwpx";</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;600;700&family=IBM+Plex+Mono:wght@500&display=swap">
+<style>
+/* Layout: 작업 순서대로 세로로 쌓인 3단계(공사 정보 → 사진 넣기 → 짝 확인·엑셀) 작업대 */
+:root{
+  --bg:#eef1ee; --surface:#ffffff; --sunk:#f6f8f6; --ink:#1b2320; --muted:#5b6762; --line:#d3dad5;
+  --accent:#1e6b55; --accent-soft:#dcefe7; --accent-ink:#ffffff;
+  --ok:#2c7a45; --ok-soft:#e1f2e6; --warn:#a85a07; --warn-soft:#fbeedb; --bad:#b3261e; --bad-soft:#fbe4e2;
+  --font-body:"IBM Plex Sans KR","Malgun Gothic","Apple SD Gothic Neo",system-ui,sans-serif;
+  --font-mono:"IBM Plex Mono",ui-monospace,Consolas,monospace;
+  --r:8px;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#141917; --surface:#1c2320; --sunk:#171d1a; --ink:#e4ebe7; --muted:#9aa8a1; --line:#2f3a35;
+  --accent:#4fb894; --accent-soft:#1f3a30; --accent-ink:#0d1512;
+  --ok:#6cc58a; --ok-soft:#1d3526; --warn:#e5a454; --warn-soft:#3a2c17; --bad:#f08a80; --bad-soft:#3d1f1c; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141917; --surface:#1c2320; --sunk:#171d1a; --ink:#e4ebe7; --muted:#9aa8a1; --line:#2f3a35;
+  --accent:#4fb894; --accent-soft:#1f3a30; --accent-ink:#0d1512;
+  --ok:#6cc58a; --ok-soft:#1d3526; --warn:#e5a454; --warn-soft:#3a2c17; --bad:#f08a80; --bad-soft:#3d1f1c; color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font-family:var(--font-body);font-size:15px;line-height:1.55;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:28px 64px}
+.wrap{max-width:1080px;margin:0 auto;display:flex;flex-direction:column;gap:20px}
+h1{font-size:26px;margin:0;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:17px;margin:0;display:flex;align-items:baseline;gap:10px}
+h2 .step{font-family:var(--font-mono);font-size:12px;color:var(--accent);letter-spacing:.06em}
+.lede{color:var(--muted);margin:6px 0 0;max-width:68ch}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);padding:20px;display:flex;flex-direction:column;gap:16px;min-width:0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px 16px}
+label.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);min-width:0}
+input[type=text],select{font:inherit;color:var(--ink);background:var(--sunk);border:1px solid var(--line);border-radius:6px;padding:8px 10px;width:100%;min-width:0}
+input[type=text]:focus,select:focus,button:focus-visible,.drop:focus-within{outline:2px solid var(--accent);outline-offset:1px}
+.drops{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px}
+.drop{position:relative;border:1.5px dashed var(--line);border-radius:var(--r);padding:18px;background:var(--sunk);display:flex;flex-direction:column;gap:6px;cursor:pointer;transition:border-color .15s,background .15s}
+.drop:hover,.drop.over{border-color:var(--accent);background:var(--accent-soft)}
+.drop input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.drop b{font-size:16px}
+.drop .cnt{font-family:var(--font-mono);font-size:13px;color:var(--accent)}
+.drop small{color:var(--muted)}
+.drop.mixed{border-style:dotted}
+.bar{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bar .sp{flex:1}
+button{font:inherit;border-radius:6px;border:1px solid var(--line);background:var(--surface);color:var(--ink);padding:8px 14px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.primary{background:var(--accent);color:var(--accent-ink);border-color:var(--accent);font-weight:600}
+button.ghost{border-color:transparent;background:transparent;color:var(--muted);padding:6px 8px}
+button.ghost:hover{color:var(--ink);background:var(--sunk)}
+button:disabled{opacity:.5;cursor:not-allowed}
+.status{font-size:14px;color:var(--muted);min-height:1.5em}
+:root:not([data-mode="hwpx"]) .h-only{display:none!important}
+:root[data-mode="hwpx"] .x-only{display:none!important}
+.status.err{color:var(--bad)}
+.summary{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;padding:3px 10px;border-radius:999px;background:var(--sunk);border:1px solid var(--line);white-space:nowrap}
+.chip.ok{background:var(--ok-soft);color:var(--ok);border-color:transparent}
+.chip.warn{background:var(--warn-soft);color:var(--warn);border-color:transparent}
+.chip.bad{background:var(--bad-soft);color:var(--bad);border-color:transparent}
+.chip .n{font-family:var(--font-mono);font-variant-numeric:tabular-nums}
+.pairs{display:flex;flex-direction:column;gap:10px}
+.pair{display:grid;grid-template-columns:72px minmax(0,1fr) minmax(0,1fr) minmax(0,1.15fr);gap:12px;align-items:start;padding:12px;border:1px solid var(--line);border-radius:var(--r);background:var(--surface)}
+.pair.page-start{margin-top:6px}
+.pno{display:flex;flex-direction:column;gap:6px;align-items:flex-start;font-size:12px;color:var(--muted)}
+.pno .num{font-family:var(--font-mono);font-size:18px;color:var(--ink)}
+.slot{display:flex;flex-direction:column;gap:6px;min-width:0}
+.slot .lab{font-size:12px;color:var(--muted);letter-spacing:.04em;display:flex;justify-content:space-between;gap:6px}
+.slot .lab span:last-child{font-family:var(--font-mono);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.thumb{aspect-ratio:329/280;width:100%;max-width:100%;border-radius:6px;border:1px solid var(--line);background:var(--sunk) center/cover no-repeat;cursor:pointer;display:grid;place-items:center;color:var(--muted);font-size:13px;padding:0}
+.thumb:hover{border-color:var(--accent)}
+.thumb[draggable="true"]{cursor:grab}
+.thumb.over{outline:3px solid var(--accent);outline-offset:2px}
+.acts .swap{color:var(--accent);font-weight:600}
+.cands .sub{grid-column:1/-1;margin:10px 0 0;padding-top:12px;border-top:1px solid var(--line);font-size:13px;font-weight:600;color:var(--muted)}
+.fields{display:flex;flex-direction:column;gap:8px;min-width:0}
+.fields .row2{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.acts{display:flex;gap:2px;flex-wrap:wrap}
+.empty{padding:28px;text-align:center;color:var(--muted);border:1.5px dashed var(--line);border-radius:var(--r)}
+.note{font-size:13px;color:var(--muted);background:var(--sunk);border-radius:6px;padding:10px 12px}
+.banner{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:14px;background:var(--warn-soft);color:var(--warn);border-radius:6px;padding:10px 12px}
+.banner button{padding:4px 10px;font-size:13px}
+dialog{border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);padding:0;width:min(920px,calc(100vw - 32px));max-height:min(86vh,900px)}
+dialog::backdrop{background:rgba(0,0,0,.45)}
+.dlg{display:flex;flex-direction:column;max-height:inherit}
+.dlg header{padding:14px 18px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center}
+.dlg header h3{margin:0;font-size:16px;flex:1}
+.dlg .body{padding:16px 18px;overflow:auto}
+.cands{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:12px}
+.cand{display:flex;flex-direction:column;gap:4px;padding:0;border:none;background:none;text-align:left;color:var(--ink)}
+.cand .thumb{border-width:2px}
+.cand.cur .thumb{border-color:var(--accent)}
+.cand small{color:var(--muted);font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cand .sc{font-family:var(--font-mono);font-size:12px}
+.ref{display:flex;gap:12px;align-items:center;margin-bottom:14px;font-size:13px;color:var(--muted)}
+.ref .thumb{width:160px;cursor:default}
+.progress{height:4px;background:var(--sunk);border-radius:2px;overflow:hidden}
+.progress i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+@media (max-width:720px){
+  .pair{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+  .pno{grid-column:1/-1;flex-direction:row;align-items:center;flex-wrap:wrap}
+  .fields{grid-column:1/-1}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+[hidden]{display:none!important}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1><span class="x-only">전후 사진대지 만들기 (엑셀)</span><span class="h-only">전후 사진대지 만들기 (한글)</span></h1>
+    <p class="lede">공사 전·작업 중·공사 후 사진을 넣으면 같은 지점의 전후 사진끼리 자동으로 짝을 짓고, 작업 중 사진은 촬영 순서대로 채웁니다. 사진 이름을 1, 2, 3…처럼 번호로 붙이면 번호 순서대로 칸을 채웁니다. 한 쪽에 사진 4장(위 2장, 아래 2장)이 들어가고, 사진은 칸 크기에 맞춰 넣습니다. 사진은 이 브라우저 안에서만 처리되고 어디에도 올라가지 않습니다.</p>
+  </header>
+
+  <section class="card" aria-labelledby="s1">
+    <h2 id="s1"><span class="step">STEP 1</span>공사 정보</h2>
+    <!--CONTRACT--><!--/CONTRACT-->
+    <div class="grid">
+      <label class="f">계약명(공사명)<input type="text" id="contract" value="" placeholder="예: ○○리 배수로 교체 공사"></label>
+      <label class="f x-only">위치(모든 사진 기본값)<input type="text" id="location" value=""></label>
+      <label class="f"><span class="x-only">시공사</span><span class="h-only">상호(시공사)</span><input type="text" id="company" value="" placeholder="예: ○○건설"></label>
+      <label class="f x-only">표지 날짜<input type="text" id="date" value=""></label>
+      <label class="f x-only">표지 문구<input type="text" id="subtitle" value=""></label>
+      <label class="f">공사 전 사진 설명<input type="text" id="capBefore" value="공사 전"></label>
+      <label class="f">작업 중 사진 설명<input type="text" id="capDuring" value="작업 중"></label>
+      <label class="f">공사 후 사진 설명<input type="text" id="capAfter" value="공사 후"></label>
+      <label class="f">사진 맞추는 방식
+        <select id="fit"><option value="stretch">칸에 맞추기(사진 전체를 칸 크기로)</option><option value="cover">잘라서 채우기(비율 유지, 가장자리 잘림)</option><option value="contain">사진 전체 보이기(비율 유지, 여백 생김)</option></select>
+      </label>
+      <label class="f h-only">표지 주소<input type="text" id="address" value="" placeholder="예: ○○시 ○○로 12"></label>
+      <label class="f h-only">표지 대표이사<input type="text" id="ceo" value="" placeholder="예: 홍  길  동  (인)"></label>
+      <label class="f h-only">제출처(○○ 귀중)<input type="text" id="recipient" value="" placeholder="예: ○○시장"></label>
+      <label class="f h-only">사진 일자(촬영일을 모를 때)<input type="text" id="photoDate" value=""></label>
+    </div>
+    <p class="note h-only">계약명은 표지 공사명과 각 쪽 위의 작업명에 들어갑니다. 사진마다 일자 칸이 있는데, 원본 사진이면 촬영일이 들어가고 촬영일을 모르는 사진에는 '사진 일자'가 들어갑니다.</p>
+  </section>
+
+  <section class="card" aria-labelledby="s2">
+    <h2 id="s2"><span class="step">STEP 2</span>사진 넣기</h2>
+    <div class="drops">
+      <label class="drop" id="dropBefore"><b>공사 전 사진</b><span class="cnt" id="cntBefore">0장</span><small>여기로 끌어다 놓거나 눌러서 고르세요</small><input type="file" id="fileBefore" accept="image/*" multiple></label>
+      <label class="drop" id="dropDuring"><b>작업 중 사진</b><span class="cnt" id="cntDuring">0장</span><small>촬영 시각 순서대로 두 장씩 한 줄에 들어갑니다</small><input type="file" id="fileDuring" accept="image/*" multiple></label>
+      <label class="drop" id="dropAfter"><b>공사 후 사진</b><span class="cnt" id="cntAfter">0장</span><small>여기로 끌어다 놓거나 눌러서 고르세요</small><input type="file" id="fileAfter" accept="image/*" multiple></label>
+      <label class="drop mixed" id="dropMixed"><b>전후가 섞여 있다면</b><span class="cnt" id="cntMixed">촬영 시각으로 나눔</span><small>한꺼번에 넣으면 촬영 시각이 가장 크게 벌어진 곳을 기준으로 전과 후를 나눕니다</small><input type="file" id="fileMixed" accept="image/*" multiple></label>
+    </div>
+    <div class="progress" aria-hidden="true"><i id="prog"></i></div>
+    <div class="status" id="status" role="status"></div>
+    <p class="note">휴대폰에서 바로 옮긴 <b>원본 사진</b>을 쓰면 정확도가 올라갑니다. 원본에는 촬영 시각과 GPS 위치가 들어 있어서 짝짓기에 함께 쓰입니다. 카카오톡으로 받은 사진은 이 정보가 지워져 있어 사진 모양만으로 판단합니다. 아이폰 HEIC 사진은 브라우저가 열지 못할 수 있으니 JPG로 옮겨 주세요.</p>
+    <p class="note"><b>사진 이름을 번호로 붙이면</b>(1.jpg, 2.jpg …) 번호가 곧 <b>칸 자리</b>입니다. 1은 1쪽 위 왼쪽, 2는 위 오른쪽, 3은 아래 왼쪽, 4는 아래 오른쪽, 5는 2쪽 위 왼쪽입니다. <b>없는 번호의 칸은 비워 둡니다</b>(1, 2, 3, 5면 4번 칸은 비고 5는 2쪽부터). 사진이 몇 장이든, 홀수여도 그대로 들어갑니다. 전·중·후 어느 칸에 넣든 번호 자리를 따릅니다. 번호 뒤에 글자를 붙이면 그 글자가 내용이 됩니다(예: <b>5 터파기.jpg</b> → 내용 '터파기').</p>
+  </section>
+
+  <section class="card" aria-labelledby="s3">
+    <div class="bar">
+      <h2 id="s3"><span class="step">STEP 3</span>짝 확인 · <span class="x-only">엑셀</span><span class="h-only">한글</span> 만들기</h2>
+      <span class="sp"></span>
+      <button id="btnRematch" type="button">자동 짝짓기 다시</button>
+      <button id="btnSort" type="button">촬영 시각순 정렬</button>
+      <button id="btnApply" type="button"><span class="x-only">설명·위치 일괄 적용</span><span class="h-only">설명 일괄 적용</span></button>
+      <button id="btnClear" type="button">모두 비우기</button>
+      <button id="btnExport" type="button" class="primary x-only">엑셀 사진대지 만들기</button>
+      <button id="btnHwpx" type="button" class="primary h-only">한글 사진대지 만들기</button>
+    </div>
+    <div id="exampleBanner" class="banner" hidden>지금 보이는 사진은 예시입니다.<button type="button" id="btnDropExample">예시 지우고 내 사진 넣기</button></div>
+    <div class="summary" id="summary"></div>
+    <p class="note">왼쪽과 오른쪽이 거꾸로 들어갔으면 그 줄의 <b>좌우 바꾸기</b>를 누르세요. 내용은 사진을 따라 함께 옮겨집니다. 사진을 <b>끌어다 다른 칸에 놓으면</b> 두 사진의 자리가 바뀝니다. 사진을 누르면 고르기 창이 열리고, 반대쪽에 들어가 있는 사진도 골라서 옮길 수 있습니다. <b>확인 필요</b> 표시가 붙은 줄은 자동 판단의 확신이 낮은 곳입니다.</p>
+    <div class="pairs" id="pairs"></div>
+    <div class="status" id="exportStatus" role="status"></div>
+  </section>
+</div>
+
+<dialog id="dlg"><div class="dlg">
+  <header><h3 id="dlgTitle">사진 고르기</h3><button type="button" class="ghost" id="dlgEmpty">이 칸 비우기</button><button type="button" id="dlgClose">닫기</button></header>
+  <div class="body"><div class="ref" id="dlgRef"></div><div class="cands" id="dlgCands"></div></div>
+</div></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/exifr@7.1.3/dist/full.umd.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<!--HWPX_TEMPLATE-->
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+const SLOT_RATIO = 329 / 280;          // 양식의 사진 칸(B4:H10) 가로:세로
+const state = { photos: new Map(), pairs: [], seq: 0, example: false };
+
+/* ---------- 사진 읽기 ---------- */
+function loadImage(src) {
+  return new Promise((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("decode")); im.src = src; });
+}
+async function readMeta(file) {
+  let time = null, gps = null, timeSrc = null;
+  try {
+    if (window.exifr) {
+      const m = await exifr.parse(file, { tiff: true, exif: true, gps: true, xmp: false, icc: false, iptc: false, jfif: false, ihdr: false });
+      if (m) {
+        const t = m.DateTimeOriginal || m.CreateDate || m.DateTime || m.ModifyDate;
+        if (t instanceof Date && !isNaN(t)) { time = t; timeSrc = "exif"; }
+        if (typeof m.latitude === "number" && typeof m.longitude === "number" && (m.latitude || m.longitude)) gps = { lat: m.latitude, lon: m.longitude };
+      }
+    }
+  } catch (e) { /* EXIF 없음 */ }
+  return { time, gps, timeSrc };
+}
+function canvas(w, h) { const c = document.createElement("canvas"); c.width = w; c.height = h; return c; }
+
+function describe(img) {
+  const S = 128, c = canvas(S, S), ctx = c.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(img, 0, 0, S, S);
+  const d = ctx.getImageData(0, 0, S, S).data;
+  const g = new Float32Array(S * S);
+  // 색 히스토그램: 4x4 칸 x (색상 12 + 무채색 1)
+  const CG = 4, HB = 13, col = new Float32Array(CG * CG * HB);
+  for (let i = 0, p = 0; i < S * S; i++, p += 4) {
+    const r = d[p] / 255, gg = d[p + 1] / 255, b = d[p + 2] / 255;
+    g[i] = 0.299 * r + 0.587 * gg + 0.114 * b;
+    const mx = Math.max(r, gg, b), mn = Math.min(r, gg, b), v = mx, s = mx ? (mx - mn) / mx : 0;
+    const cell = (Math.floor((i / S | 0) / (S / CG)) * CG + Math.floor((i % S) / (S / CG))) * HB;
+    if (s < 0.18 || v < 0.15) { col[cell + 12] += 1; continue; }
+    let h; const dd = mx - mn;
+    if (mx === r) h = ((gg - b) / dd) % 6; else if (mx === gg) h = (b - r) / dd + 2; else h = (r - gg) / dd + 4;
+    h = (h * 60 + 360) % 360;
+    col[cell + Math.min(11, Math.floor(h / 30))] += s;
+  }
+  for (let c0 = 0; c0 < CG * CG; c0++) {
+    let sum = 0; for (let k = 0; k < HB; k++) sum += col[c0 * HB + k];
+    for (let k = 0; k < HB; k++) col[c0 * HB + k] = Math.sqrt(col[c0 * HB + k] / (sum || 1));
+  }
+  // 윤곽 방향 히스토그램(HOG): 8x8 칸 x 9방향. 땅바닥(아래쪽)은 공사로 바뀌므로 가중치를 낮춤
+  const G = 8, B = 9, cs = S / G, hog = new Float32Array(G * G * B);
+  for (let y = 1; y < S - 1; y++) for (let x = 1; x < S - 1; x++) {
+    const gx = g[y * S + x + 1] - g[y * S + x - 1], gy = g[(y + 1) * S + x] - g[(y - 1) * S + x];
+    const mag = Math.hypot(gx, gy); if (!mag) continue;
+    let a = Math.atan2(gy, gx); if (a < 0) a += Math.PI;
+    hog[((y / cs | 0) * G + (x / cs | 0)) * B + Math.min(B - 1, Math.floor(a / Math.PI * B))] += mag;
+  }
+  for (let c0 = 0; c0 < G * G; c0++) {
+    let n = 0; for (let k = 0; k < B; k++) n += hog[c0 * B + k] ** 2;
+    n = Math.sqrt(n) + 1e-3; const w = (c0 / G | 0) < 5 ? 1 : 0.55;
+    for (let k = 0; k < B; k++) hog[c0 * B + k] = hog[c0 * B + k] / n * w;
+  }
+  // 16x16 축소 흑백(전체 구도)
+  const T = 16, tiny = new Float32Array(T * T), f = S / T;
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) tiny[(y / f | 0) * T + (x / f | 0)] += g[y * S + x];
+  let mean = 0; for (const v of tiny) mean += v; mean /= tiny.length;
+  for (let i = 0; i < tiny.length; i++) tiny[i] -= mean;
+  return { hog: unit(hog), col: unit(col), tiny: unit(tiny) };
+}
+function unit(a) { let n = 0; for (const v of a) n += v * v; n = Math.sqrt(n) || 1; for (let i = 0; i < a.length; i++) a[i] /= n; return a; }
+function dot(a, b) { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; }
+
+async function thumbOf(img) {
+  const W = 360, H = Math.round(W / SLOT_RATIO), c = canvas(W, H);
+  drawFit(c.getContext("2d"), img, W, H, "cover");
+  return c.toDataURL("image/jpeg", 0.8);
+}
+function drawFit(ctx, img, W, H, mode) {
+  const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+  ctx.fillStyle = "#ffffff"; ctx.fillRect(0, 0, W, H);
+  if (mode === "stretch") { ctx.imageSmoothingQuality = "high"; ctx.drawImage(img, 0, 0, W, H); return; }
+  const s = mode === "contain" ? Math.min(W / iw, H / ih) : Math.max(W / iw, H / ih);
+  const w = iw * s, h = ih * s;
+  ctx.imageSmoothingQuality = "high";
+  ctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+}
+
+async function addFiles(files, group) {
+  const list = [...files].filter(f => f.type.startsWith("image/") || /\.(jpe?g|png|webp|heic|heif)$/i.test(f.name));
+  if (!list.length) return;
+  if (state.example) clearAll(true);
+  setStatus(`사진 ${list.length}장을 읽는 중…`);
+  const failed = []; let done = 0;
+  for (const file of list) {
+    try {
+      const url = URL.createObjectURL(file);
+      const img = await loadImage(url);
+      const meta = await readMeta(file);
+      const id = ++state.seq;
+      state.photos.set(id, {
+        id, name: file.name, file, url, group,
+        time: meta.time, timeSrc: meta.timeSrc, gps: meta.gps,
+        fileTime: file.lastModified ? new Date(file.lastModified) : null, num: parseNum(file.name),
+        portrait: img.naturalHeight > img.naturalWidth,
+        desc: describe(img), thumb: await thumbOf(img)
+      });
+    } catch (e) { failed.push(file.name); }
+    setProgress(++done / list.length);
+  }
+  setProgress(0);
+  setStatus(failed.length ? `열지 못한 사진 ${failed.length}장: ${failed.slice(0, 5).join(", ")}${failed.length > 5 ? " 외" : ""}. HEIC 사진이면 JPG로 바꿔서 넣어 주세요.` : "", !!failed.length);
+  if (group === "mixed") splitByTime();
+  rematch();                               // 번호 겹침 같은 안내는 rematch가 덧붙인다
+}
+
+// 파일 이름이 1~4자리 숫자로 시작하면 번호로 본다(1.jpg, 01.jpg, 3-전.jpg). IMG_2026..., 20261106_... 같은 카메라 이름은 제외
+function parseNum(name) { const m = String(name).replace(/\.[^.]+$/, "").match(/^\s*(\d{1,4})(?!\d)/); return m ? +m[1] : null; }
+function nameText(name) { return String(name).replace(/\.[^.]+$/, "").replace(/^\s*\d{1,4}/, "").replace(/^[\s._\-)\]]+/, "").trim(); }
+const KIND = { before: "공사 전", during: "작업 중", after: "공사 후" };
+function defaultCap(ph) {
+  if (state.numbered && nameText(ph.name)) return nameText(ph.name);
+  if (ph.mixedNum) return "";
+  return ph.group === "before" ? $("capBefore").value : ph.group === "after" ? $("capAfter").value : ph.group === "during" ? $("capDuring").value : "";
+}
+const capOf = ph => ph.cap ?? defaultCap(ph);
+const allNumbered = list => list.length > 0 && list.every(p => p.num != null);
+function byNum(a, b) { return a.num - b.num || a.name.localeCompare(b.name, "ko", { numeric: true }); }
+function splitByTime() {
+  const mixed = [...state.photos.values()].filter(p => p.group === "mixed");
+  if (allNumbered(mixed)) {                // 번호 순서대로 칸 채우기: 1=위 왼쪽(전), 2=위 오른쪽(후), 3=아래 왼쪽…
+    mixed.sort(byNum).forEach((p, i) => { p.group = i % 2 === 0 ? "before" : "after"; p.mixedNum = true; });
+    return;
+  }
+  const t = p => (p.time || p.fileTime || new Date(0)).getTime();
+  const withTime = mixed.filter(p => p.time);
+  if (withTime.length < mixed.length) setStatus(`촬영 시각이 없는 사진이 ${mixed.length - withTime.length}장 있어 파일 수정 시각으로 대신 나눴습니다. 결과를 꼭 확인하세요.`, true);
+  mixed.sort((a, b) => t(a) - t(b));
+  let cut = Math.ceil(mixed.length / 2), best = -1;
+  for (let i = 1; i < mixed.length; i++) { const gap = t(mixed[i]) - t(mixed[i - 1]); if (gap > best) { best = gap; cut = i; } }
+  mixed.forEach((p, i) => p.group = i < cut ? "before" : "after");
+}
+
+/* ---------- 닮은 정도 ---------- */
+const simCache = new Map();
+function haversine(a, b) {
+  const R = 6371000, toR = x => x * Math.PI / 180;
+  const dLat = toR(b.lat - a.lat), dLon = toR(b.lon - a.lon);
+  const h = Math.sin(dLat / 2) ** 2 + Math.cos(toR(a.lat)) * Math.cos(toR(b.lat)) * Math.sin(dLon / 2) ** 2;
+  return 2 * R * Math.asin(Math.sqrt(h));
+}
+function sim(bId, aId) {
+  const key = bId + "|" + aId; if (simCache.has(key)) return simCache.get(key);
+  const b = state.photos.get(bId), a = state.photos.get(aId);
+  let s = 0.5 * dot(b.desc.hog, a.desc.hog) + 0.3 * dot(b.desc.col, a.desc.col) + 0.2 * Math.max(0, dot(b.desc.tiny, a.desc.tiny));
+  if (b.portrait !== a.portrait) s -= 0.12;
+  if (b.gps && a.gps) { const m = haversine(b.gps, a.gps); if (m < 25) s += 0.1; else if (m > 100) s -= 0.3; }
+  if (b.time && a.time && a.time < b.time) s -= 0.1;
+  simCache.set(key, s); return s;
+}
+
+function hungarian(cost) {               // 행 수 <= 열 수
+  const n = cost.length, m = cost[0].length, INF = 1e9;
+  const u = new Float64Array(n + 1), v = new Float64Array(m + 1), p = new Int32Array(m + 1), way = new Int32Array(m + 1);
+  for (let i = 1; i <= n; i++) {
+    p[0] = i; let j0 = 0; const minv = new Float64Array(m + 1).fill(INF), used = new Uint8Array(m + 1);
+    do {
+      used[j0] = 1; const i0 = p[j0]; let delta = INF, j1 = 0;
+      for (let j = 1; j <= m; j++) if (!used[j]) {
+        const cur = cost[i0 - 1][j - 1] - u[i0] - v[j];
+        if (cur < minv[j]) { minv[j] = cur; way[j] = j0; }
+        if (minv[j] < delta) { delta = minv[j]; j1 = j; }
+      }
+      for (let j = 0; j <= m; j++) { if (used[j]) { u[p[j]] += delta; v[j] -= delta; } else minv[j] -= delta; }
+      j0 = j1;
+    } while (p[j0] !== 0);
+    do { const j1 = way[j0]; p[j0] = p[j1]; j0 = j1; } while (j0);
+  }
+  const ans = new Array(n).fill(-1);
+  for (let j = 1; j <= m; j++) if (p[j]) ans[p[j] - 1] = j - 1;
+  return ans;
+}
+
+function byTime(a, b) {
+  const ta = (a.time || a.fileTime || 0) - 0, tb = (b.time || b.fileTime || 0) - 0;
+  return ta - tb || a.name.localeCompare(b.name, "ko", { numeric: true });
+}
+const MIN_SCORE = 0.42;                   // 이보다 낮으면 짝을 짓지 않고 따로 둠
+function rematch() {
+  simCache.clear();
+  const before = [...state.photos.values()].filter(p => p.group === "before").sort(byTime);
+  const after = [...state.photos.values()].filter(p => p.group === "after").sort(byTime);
+  const during = [...state.photos.values()].filter(p => p.group === "during").sort(byTime);
+  const pairs = [];
+  state.numbered = allNumbered([...before, ...during, ...after]);
+  if (state.numbered) {
+    before.sort(byNum); after.sort(byNum);
+    // 번호 = 칸 자리(1=1쪽 위 왼쪽, 2=위 오른쪽, 3=아래 왼쪽, 4=아래 오른쪽, 5=2쪽 위 왼쪽…).
+    // 없는 번호의 칸은 비워 둔다. 같은 번호가 겹치면 바로 다음 빈칸에 넣고 알린다.
+    const slots = [], dups = [];
+    for (const ph of [...before, ...during, ...after].sort(byNum)) {
+      let k = Math.max(0, ph.num - 1);
+      if (slots[k] != null) { dups.push(ph.name); while (slots[k] != null) k++; }
+      slots[k] = ph.id;
+    }
+    for (let i = 0; i < slots.length; i += 2) pairs.push(newPair(slots[i] ?? null, slots[i + 1] ?? null));
+    if (dups.length) setStatus(`번호가 겹쳐서 원래 자리 대신 다음 빈칸으로 밀린 사진: ${dups.join(", ")}`, true);
+    state.pairs = pairs; render(); return;
+  }
+  if (before.length && after.length) {
+    const flip = before.length > after.length;
+    const R = flip ? after : before, C = flip ? before : after;
+    const cost = R.map(r => C.map(c => 1 - (flip ? sim(c.id, r.id) : sim(r.id, c.id))));
+    const ans = hungarian(cost);
+    const usedB = new Set(), usedA = new Set();
+    ans.forEach((j, i) => {
+      if (j < 0) return;
+      const b = flip ? C[j] : R[i], a = flip ? R[i] : C[j];
+      if (sim(b.id, a.id) < MIN_SCORE) return;
+      pairs.push(newPair(b.id, a.id)); usedB.add(b.id); usedA.add(a.id);
+    });
+    before.filter(p => !usedB.has(p.id)).forEach(p => pairs.push(newPair(p.id, null)));
+    after.filter(p => !usedA.has(p.id)).forEach(p => pairs.push(newPair(null, p.id)));
+  } else {
+    before.forEach(p => pairs.push(newPair(p.id, null)));
+    after.forEach(p => pairs.push(newPair(null, p.id)));
+  }
+  // 작업 중 사진: 촬영 시각 순서대로 두 장씩 한 줄
+  for (let i = 0; i < during.length; i += 2) pairs.push(newPair(during[i].id, during[i + 1]?.id ?? null));
+  state.pairs = pairs; sortPairs(); render();
+}
+function cleanRows() {
+  if (state.numbered) { while (state.pairs.length && state.pairs.at(-1).b == null && state.pairs.at(-1).a == null) state.pairs.pop(); }
+  else state.pairs = state.pairs.filter(pp => pp.b != null || pp.a != null);
+}
+function newPair(b, a) { return { b, a, cb: $("capBefore").value, ca: $("capAfter").value, loc: $("location").value }; }
+function pairTime(p) { const ph = state.photos.get(p.b ?? p.a); return ph ? ph : { time: null, fileTime: null, name: "" }; }
+function pairNum(p) { return Math.min(...[p.b, p.a].filter(x => x != null).map(x => state.photos.get(x).num ?? Infinity)); }
+function sortPairs() {
+  if (state.numbered) state.pairs.sort((x, y) => pairNum(x) - pairNum(y));
+  else state.pairs.sort((x, y) => byTime(pairTime(x), pairTime(y)));
+}
+
+function confidence(p) {
+  const B = p.b != null ? state.photos.get(p.b) : null, A = p.a != null ? state.photos.get(p.a) : null;
+  if (state.numbered) return B || A ? { cls: "ok", text: "번호 " + [B, A].filter(Boolean).map(x => x.num).join("·") } : { cls: "", text: "빈 줄" };
+  if ((B && B.group === "during") || (A && A.group === "during")) return { cls: "", text: "작업 중" };
+  if (!B || !A) return { cls: "warn", text: !B ? "전 없음" : "후 없음" };
+  const s = sim(p.b, p.a);
+  let second = -Infinity;
+  for (const ph of state.photos.values()) {
+    if (ph.group === "after" && ph.id !== p.a) second = Math.max(second, sim(p.b, ph.id));
+    if (ph.group === "before" && ph.id !== p.b) second = Math.max(second, sim(ph.id, p.a));
+  }
+  const margin = second === -Infinity ? 1 : s - second;
+  const pct = Math.round(Math.max(0, Math.min(1, s)) * 100);
+  if (s >= 0.6 && margin >= 0.04) return { cls: "ok", text: `닮음 ${pct}`, pct };
+  if (s >= 0.5 && margin >= 0.015) return { cls: "", text: `닮음 ${pct}`, pct };
+  return { cls: "bad", text: `확인 필요 · ${pct}`, pct, check: true };
+}
+
+/* ---------- 화면 ---------- */
+function fmtTime(ph) {
+  const t = ph.time || ph.fileTime; if (!t || t.getFullYear() < 2000) return "";
+  const z = n => String(n).padStart(2, "0");
+  return `${z(t.getMonth() + 1)}.${z(t.getDate())} ${z(t.getHours())}:${z(t.getMinutes())}${ph.time ? "" : "*"}`;
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function slotHTML(i, side, id) {
+  const ph = id != null ? state.photos.get(id) : null;
+  const pos = side === "b" ? "왼쪽" : "오른쪽";
+  const lab = ph && !state.numbered && !ph.mixedNum ? `${pos} · ${KIND[ph.group] || ""}` : pos;
+  return `<div class="slot"><div class="lab"><span>${lab}</span><span title="${esc(ph?.name)}">${ph ? esc(state.numbered ? ph.name : (fmtTime(ph) || ph.name)) : ""}</span></div>
+    <button type="button" class="thumb" data-pick="${i}" data-side="${side}" ${ph ? `draggable="true" data-id="${ph.id}"` : ""} aria-label="${lab} 사진 바꾸기" style="${ph ? `background-image:url(${ph.thumb})` : ""}">${ph ? "" : "눌러서 고르거나<br>사진을 끌어다 놓기"}</button></div>`;
+}
+function render() {
+  const cnt = g => [...state.photos.values()].filter(p => p.group === g && !p.mixedNum).length + "장";
+  $("cntBefore").textContent = cnt("before"); $("cntAfter").textContent = cnt("after"); $("cntDuring").textContent = cnt("during");
+  $("exampleBanner").hidden = !state.example;
+  const box = $("pairs");
+  if (!state.pairs.length) {
+    box.innerHTML = `<div class="empty">아직 사진이 없습니다. STEP 2에서 사진을 넣으면 여기에 칸 순서대로 나타납니다.</div>`;
+    $("summary").innerHTML = ""; $("btnExport").disabled = true; $("btnHwpx").disabled = true; return;
+  }
+  $("btnExport").disabled = false; $("btnHwpx").disabled = false;
+  $("btnSort").textContent = state.numbered ? "번호순 정렬" : "촬영 시각순 정렬";
+  $("btnRematch").textContent = state.numbered ? "번호대로 다시 채우기" : "자동 짝짓기 다시";
+  let full = 0, check = 0, single = 0, photos = 0;
+  box.innerHTML = state.pairs.map((p, i) => {
+    const c = confidence(p);
+    photos += (p.b != null) + (p.a != null);
+    if (p.b != null && p.a != null) { full++; if (c.check) check++; } else if (!state.numbered && c.cls === "warn") single++;
+    const page = Math.floor(i / 2) + 1, pos = i % 2 ? "아래" : "위";
+    return `<div class="pair${i % 2 === 0 && i ? " page-start" : ""}">
+      <div class="pno"><span class="num">${String(i + 1).padStart(2, "0")}</span><span>${page}쪽 ${pos}</span><span class="chip ${c.cls}">${c.text}</span></div>
+      ${slotHTML(i, "b", p.b)}${slotHTML(i, "a", p.a)}
+      <div class="fields">
+        <div class="row2">
+          <label class="f">왼쪽 내용<input type="text" id="cb${i}" data-pid="${p.b ?? ""}" value="${p.b != null ? esc(capOf(state.photos.get(p.b))) : ""}" ${p.b != null ? "" : "disabled"}></label>
+          <label class="f">오른쪽 내용<input type="text" id="ca${i}" data-pid="${p.a ?? ""}" value="${p.a != null ? esc(capOf(state.photos.get(p.a))) : ""}" ${p.a != null ? "" : "disabled"}></label>
+        </div>
+        <label class="f x-only">위치<input type="text" id="loc${i}" data-i="${i}" data-k="loc" value="${esc(p.loc)}"></label>
+        <div class="acts">
+          <button type="button" class="ghost" data-act="up" data-i="${i}" ${i ? "" : "disabled"}>위로</button>
+          <button type="button" class="ghost" data-act="down" data-i="${i}" ${i < state.pairs.length - 1 ? "" : "disabled"}>아래로</button>
+          <button type="button" class="ghost swap" data-act="swap" data-i="${i}">좌우 바꾸기</button>
+          <button type="button" class="ghost" data-act="split" data-i="${i}" ${p.b != null && p.a != null && !state.numbered ? "" : "disabled"}>짝 풀기</button>
+          <button type="button" class="ghost" data-act="del" data-i="${i}">이 줄 빼기</button>
+        </div>
+      </div></div>`;
+  }).join("");
+  const pages = Math.ceil(state.pairs.length / 2);
+  $("summary").innerHTML =
+    `<span class="chip">사진 <span class="n">${photos}</span>장</span>` +
+    (check ? `<span class="chip bad">확인 필요 <span class="n">${check}</span></span>` : "") +
+    (single ? `<span class="chip warn">짝 없는 전·후 사진 <span class="n">${single}</span></span>` : "") +
+    `<span class="chip">사진대지 <span class="n">${pages}</span>쪽 + 표지</span>`;
+}
+
+function setStatus(msg, err) { const s = $("status"); s.textContent = msg; s.classList.toggle("err", !!err); }
+function setProgress(f) { $("prog").style.width = (f * 100) + "%"; }
+
+/* 짝 바꾸기 창 */
+let pickCtx = null;
+function openPicker(i, side) {
+  pickCtx = { i, side };
+  const p = state.pairs[i];
+  const other = side === "b" ? p.a : p.b, cur = side === "b" ? p.b : p.a;
+  $("dlgTitle").textContent = `${i + 1}번 줄 ${side === "b" ? "왼쪽" : "오른쪽"} 칸에 넣을 사진 고르기`;
+  const o = other != null ? state.photos.get(other) : null;
+  const refPh = o && !state.numbered && (o.group === "before" || o.group === "after") ? o : null;
+  $("dlgRef").innerHTML = refPh ? `<div class="thumb" style="background-image:url(${refPh.thumb})"></div><span>옆 칸 사진과 닮은 순서입니다. 고르면 그 사진이 이 칸으로 오고, 이 칸 사진은 그 자리로 갑니다.</span>` : `<span>${state.numbered ? "번호" : "촬영 시각"} 순서입니다. 고르면 그 사진이 이 칸으로 오고, 이 칸 사진은 그 자리로 갑니다.</span>`;
+  // 같은 쪽 사진을 먼저, 반대쪽에 들어가 있는 사진도 모두 보여 준다(골라서 옮길 수 있게)
+  const all = [...state.photos.values()].filter(ph => ph.id !== other);
+  const want = side === "b" ? "before" : "after";
+  const score = ph => refPh && (ph.group === "before" || ph.group === "after") ? (refPh.group === "before" ? sim(refPh.id, ph.id) : sim(ph.id, refPh.id)) : null;
+  const ord = refPh ? (x, y) => (score(y) ?? -9) - (score(x) ?? -9) : state.numbered ? byNum : byTime;
+  const same = all.filter(ph => !refPh || ph.group === want).sort(ord), opp = refPh ? all.filter(ph => ph.group !== want).sort(byTime) : [];
+  const where = new Map(); state.pairs.forEach((pp, n) => { if (pp.b != null) where.set(pp.b, `${n + 1}번 줄 왼쪽`); if (pp.a != null) where.set(pp.a, `${n + 1}번 줄 오른쪽`); });
+  const card = ph => {
+    const sc = score(ph);
+    return `<button type="button" class="cand${ph.id === cur ? " cur" : ""}" data-id="${ph.id}">
+      <div class="thumb" style="background-image:url(${ph.thumb})"></div>
+      <span class="sc">${sc != null ? "닮음 " + Math.round(Math.max(0, sc) * 100) + " · " : ""}${where.get(ph.id) || ""}</span>
+      <small title="${esc(ph.name)}">${esc(fmtTime(ph))} ${esc(ph.name)}</small></button>`;
+  };
+  $("dlgCands").innerHTML = (same.map(card).join("") || `<div class="empty">고를 사진이 없습니다.</div>`) +
+    (opp.length ? `<h4 class="sub">그 밖의 사진(작업 중 사진, 반대쪽 사진)</h4>` + opp.map(card).join("") : "");
+  $("dlg").showModal();
+}
+const groupOf = k => k === "b" ? "before" : "after";
+// 전·후 사진만 놓인 쪽에 따라 종류가 바뀐다(내용 기본값도 따라감). 작업 중·번호 사진은 그대로
+function setSide(id, k) { const ph = state.photos.get(id); if (ph.group !== "during" && !ph.mixedNum && !state.numbered) ph.group = groupOf(k); }
+// 사진 id를 i번 줄의 k칸(b=전, a=후)에 놓는다. 그 칸에 있던 사진은 id가 있던 자리로 간다(맞바꿈).
+function placePhoto(id, i, k) {
+  let j = -1, kk = null;
+  state.pairs.forEach((pp, n) => { if (pp.b === id) { j = n; kk = "b"; } if (pp.a === id) { j = n; kk = "a"; } });
+  if (j === i && kk === k) return;
+  const prev = state.pairs[i][k];
+  if (j >= 0) {
+    state.pairs[j][kk] = prev;
+    if (prev != null) setSide(prev, kk);
+  } else if (prev != null) {
+    const np = newPair(k === "b" ? prev : null, k === "a" ? prev : null); state.pairs.push(np);
+  }
+  state.pairs[i][k] = id;
+  setSide(id, k);
+  cleanRows();
+  render();
+}
+function swapSides(i) {
+  const p = state.pairs[i];[p.b, p.a] = [p.a, p.b];
+  if (p.b != null) setSide(p.b, "b");
+  if (p.a != null) setSide(p.a, "a");
+  render();
+}
+function choose(id) {
+  const { i, side } = pickCtx;
+  $("dlg").close(); placePhoto(id, i, side);
+}
+function emptySlot() {
+  const { i, side } = pickCtx, k = side === "b" ? "b" : "a", id = state.pairs[i][k];
+  if (id != null) {
+    state.pairs[i][k] = null; const np = newPair(k === "b" ? id : null, k === "a" ? id : null); np.loc = state.pairs[i].loc;
+    if (state.numbered) state.pairs.push(np); else state.pairs.splice(i + 1, 0, np);
+  }
+  cleanRows();
+  $("dlg").close(); render();
+}
+
+/* ---------- 엑셀 ---------- */
+const THIN = { style: "thin", color: { argb: "FF000000" } };
+const FONT = { name: "맑은 고딕", size: 11 };
+function setBorder(ws, r, c, sides) {
+  const cell = ws.getCell(r, c); const b = { ...(cell.border || {}) };
+  for (const s of sides) b[s] = THIN; cell.border = b;
+}
+function captionRow(ws, r, c0, label, value) {
+  // c0 = 1(A) 또는 13(M). 라벨 2칸 + 값 7칸
+  for (let c = c0; c <= c0 + 8; c++) { setBorder(ws, r, c, ["top", "bottom"]); ws.getCell(r, c).font = FONT; }
+  setBorder(ws, r, c0, ["left"]); setBorder(ws, r, c0 + 1, ["right"]); setBorder(ws, r, c0 + 2, ["left"]); setBorder(ws, r, c0 + 8, ["right"]);
+  ws.mergeCells(r, c0, r, c0 + 1); ws.mergeCells(r, c0 + 2, r, c0 + 8);
+  const l = ws.getCell(r, c0); l.value = label; l.alignment = { horizontal: "center", vertical: "middle" };
+  const v = ws.getCell(r, c0 + 2); v.value = value || ""; v.alignment = { horizontal: "left", vertical: "middle", indent: 1, shrinkToFit: true };
+}
+function frame(ws, r0, c0) {
+  // r0 = 3 또는 14 (얇은 윗줄), 사진은 r0+1..r0+7, 아랫 여백 r0+8
+  for (let c = c0; c <= c0 + 8; c++) setBorder(ws, r0, c, ["top"]);
+  for (let r = r0; r <= r0 + 8; r++) { setBorder(ws, r, c0, ["left"]); setBorder(ws, r, c0 + 8, ["right"]); }
+  ws.mergeCells(r0 + 1, c0 + 1, r0 + 7, c0 + 7);
+}
+async function photoJpeg(id, mode) {
+  const ph = state.photos.get(id);
+  const img = await loadImage(ph.url);
+  const W = 1000, H = Math.round(W / SLOT_RATIO), c = canvas(W, H);
+  drawFit(c.getContext("2d"), img, W, H, mode);
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+  return blob.arrayBuffer();
+}
+function coverSheet(wb, info) {
+  const ws = wb.addWorksheet("표지", {
+    pageSetup: { paperSize: 9, orientation: "portrait", fitToPage: true, fitToWidth: 1, fitToHeight: 1, horizontalCentered: true, verticalCentered: true, printArea: "A1:S19",
+      margins: { left: 0.71, right: 0.71, top: 0.75, bottom: 0.75, header: 0.31, footer: 0.31 } }
+  });
+  for (let c = 1; c <= 19; c++) ws.getColumn(c).width = 3.66;
+  for (let r = 1; r <= 19; r++) ws.getRow(r).height = 35.1;
+  ws.getRow(2).height = 60;
+  const put = (range, value, font, alignment, numFmt) => {
+    ws.mergeCells(range); const cell = ws.getCell(range.split(":")[0]);
+    cell.value = value; cell.font = { name: "맑은 고딕", ...font }; cell.alignment = { vertical: "middle", ...alignment }; if (numFmt) cell.numFmt = numFmt;
+  };
+  put("A2:S2", info.contract, { size: 16, bold: true, color: { argb: "FF4F81BD" } }, { horizontal: "center", wrapText: true });
+  put("A3:S4", "사 진 대 지", { size: 48, bold: true }, { horizontal: "distributed", indent: 4 });
+  put("A5:S5", info.subtitle, { size: 18, color: { argb: "FFFF0000" } }, { horizontal: "center" }, '"[ "@" ]"');
+  put("A10:S10", info.date, { size: 26, bold: true }, { horizontal: "center" });
+  ws.mergeCells("D17:P18"); const co = ws.getCell("D17");
+  co.value = info.company; co.font = { name: "돋움", size: 28, bold: true }; co.alignment = { horizontal: "center", vertical: "middle" };
+}
+function photoSheet(wb, n, info) {
+  const ws = wb.addWorksheet(`사진대지 (${n})`, {
+    pageSetup: { paperSize: 9, orientation: "landscape", fitToPage: true, fitToWidth: 1, fitToHeight: 1, horizontalCentered: true, printArea: "A1:U24",
+      margins: { left: 0.39, right: 0.39, top: 0.2, bottom: 0.2, header: 0, footer: 0.24 } },
+    headerFooter: { oddFooter: "&R&P/&N" }
+  });
+  const widths = { 1: 5.78, 9: 5.78, 10: 1.78, 11: 1.78, 12: 1.78, 13: 5.78, 21: 5.78, 22: 2.78 };
+  for (let c = 1; c <= 22; c++) ws.getColumn(c).width = widths[c] ?? 6;
+  const hts = { 1: 30, 2: 15, 3: 5.1, 11: 5.1, 12: 18, 13: 18, 14: 5.1, 22: 5.1, 23: 18, 24: 18 };
+  for (let r = 1; r <= 24; r++) ws.getRow(r).height = hts[r] ?? 30;
+  ws.mergeCells("B1:T1");
+  const t = ws.getCell("B1"); t.value = "사  진  대  지"; t.font = { name: "맑은 고딕", size: 20, bold: true }; t.alignment = { horizontal: "center", vertical: "middle" };
+  const a2 = ws.getCell("A2"); a2.value = "계약명 : "; a2.font = { name: "맑은 고딕", size: 10, bold: true }; a2.alignment = { vertical: "middle" };
+  const b2 = ws.getCell("B2"); b2.value = { formula: "표지!A2", result: info.contract }; b2.font = { name: "맑은 고딕", size: 10, bold: true }; b2.alignment = { vertical: "middle" };
+  for (const r0 of [3, 14]) for (const c0 of [1, 13]) frame(ws, r0, c0);
+  return ws;
+}
+async function exportXlsx() {
+  const btn = $("btnExport"), st = $("exportStatus");
+  btn.disabled = true; st.classList.remove("err");
+  try {
+    if (!window.ExcelJS) throw new Error("엑셀 기능을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.");
+    const info = { contract: $("contract").value.trim(), company: $("company").value.trim(), date: $("date").value.trim(), subtitle: $("subtitle").value.trim() };
+    const mode = $("fit").value;
+    const wb = new ExcelJS.Workbook(); wb.creator = info.company || "사진대지";
+    coverSheet(wb, info);
+    const total = state.pairs.reduce((n, p) => n + (p.b != null) + (p.a != null), 0); let done = 0;
+    for (let i = 0; i < state.pairs.length; i += 2) {
+      const ws = photoSheet(wb, i / 2 + 1, info);
+      for (let k = 0; k < 2 && i + k < state.pairs.length; k++) {
+        const p = state.pairs[i + k], r0 = k ? 14 : 3;
+        captionRow(ws, r0 + 9, 1, "내  용", p.b != null ? p.cb : "");
+        captionRow(ws, r0 + 10, 1, "위  치", p.b != null ? p.loc : "");
+        captionRow(ws, r0 + 9, 13, "내  용", p.a != null ? p.ca : "");
+        captionRow(ws, r0 + 10, 13, "위  치", p.a != null ? p.loc : "");
+        for (const [side, c0] of [["b", 1], ["a", 13]]) {
+          const id = p[side]; if (id == null) continue;
+          st.textContent = `사진 넣는 중… ${++done} / ${total}`;
+          const imgId = wb.addImage({ buffer: await photoJpeg(id, mode), extension: "jpeg" });
+          ws.addImage(imgId, { tl: { col: c0, row: r0 }, br: { col: c0 + 7, row: r0 + 7 }, editAs: "oneCell" });
+        }
+      }
+      if (i + 1 >= state.pairs.length) {          // 마지막 쪽 아래 칸이 비면 칸 테두리만
+        captionRow(ws, 23, 1, "내  용", ""); captionRow(ws, 24, 1, "위  치", "");
+        captionRow(ws, 23, 13, "내  용", ""); captionRow(ws, 24, 13, "위  치", "");
+      }
+    }
+    st.textContent = "엑셀 파일을 만드는 중…";
+    const buf = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buf], { type: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+    const name = `사진대지_${(info.contract || "공사").replace(/[\\/:*?"<>|]/g, "")}.xlsx`;
+    st.textContent = await saveFile(blob, name);
+  } catch (e) {
+    st.textContent = e?.message || "엑셀을 만들지 못했습니다."; st.classList.add("err");
+  } finally { btn.disabled = false; }
+}
+let downloadsCap;
+async function saveFile(blob, name) {
+  if (window.claude && typeof window.claude.use === "function") {
+    if (downloadsCap === undefined) { try { downloadsCap = await window.claude.use("downloads"); } catch { downloadsCap = null; } }
+    if (downloadsCap) {
+      try { await downloadsCap.save({ filename: name, data: blob }); return `${name} 파일을 저장했습니다.`; }
+      catch (e) {
+        if (e?.code === "declined") return "저장을 취소했습니다.";
+        if (e?.code === "rate_limited") throw new Error("저장 창이 이미 열려 있습니다. 잠시 뒤 다시 눌러 주세요.");
+        if (e?.code === "rejected_extension") throw new Error("이 화면(claude.ai)에서는 한글 파일 저장이 막혀 있습니다. 보내 드린 HTML 파일을 PC에서 열어 쓰면 저장됩니다.");
+        throw new Error("이 화면에서는 파일 저장이 막혀 있습니다. 프로그램 HTML 파일을 PC에 받아서 열면 저장할 수 있습니다.");
+      }
+    }
+  }
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return `${name} 파일을 내려받았습니다. 다운로드 폴더를 확인하세요.`;
+}
+
+/* ---------- 한글(HWPX) ---------- */
+// 한글 양식을 그대로 쓰고, 사진 쪽(7x7 표)만 쌍 수에 맞춰 복사해 채운다.
+// 사진 칸 크기(HWPUNIT). 사진을 칸과 똑같은 크기로 넣고 칸 안쪽 여백은 0으로 만든다.
+const CELL_H = 18786, CELL_W = { 0: 24653, 4: 24372 };
+const PHOTO_PARA = "20";                  // 사진 칸 전용 문단 모양(줄 간격 100%)을 header에 새로 만든다
+function xmlEsc(s) { return String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;"); }
+let ridSeq = 0;
+function rid() { return String(1100000000 + Math.floor(Math.random() * 800000000) + (++ridSeq)); }
+function hwpDate(d) { return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일`; }
+// W,H = 칸에 보이는 크기. pw,ph = 사진 파일의 픽셀 크기.
+// 한글은 imgDim/imgClip을 사진 원래 크기(픽셀 × 75, 96dpi 기준)로 읽고 그 범위를 W x H에 맞춰 그린다.
+// 여기에 칸 크기를 넣으면 사진의 왼쪽 위 일부(하늘)만 확대돼 보이므로 반드시 사진 전체 크기를 넣는다.
+const HWPUNIT_PER_PX = 75;                // 7200 / 96dpi
+function picXml(binId, W, H, pw, ph) {
+  const id = rid(), DW = pw * HWPUNIT_PER_PX, DH = ph * HWPUNIT_PER_PX;
+  return `<hp:pic textWrap="SQUARE" textFlow="BOTH_SIDES" reverse="0" id="${id}" zOrder="0" numberingType="PICTURE" lock="0" dropcapstyle="None" href="" groupLevel="0" instid="${id}">` +
+    `<hp:offset x="0" y="0"/><hp:orgSz width="${W}" height="${H}"/><hp:curSz width="${W}" height="${H}"/><hp:flip horizontal="0" vertical="0"/>` +
+    `<hp:rotationInfo angle="0" centerX="${W / 2}" centerY="${Math.round(H / 2)}" rotateimage="1"/>` +
+    `<hp:renderingInfo><hc:transMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:scaMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:rotMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/></hp:renderingInfo>` +
+    `<hp:imgRect><hc:pt0 x="0" y="0"/><hc:pt1 x="${W}" y="0"/><hc:pt2 x="${W}" y="${H}"/><hc:pt3 x="0" y="${H}"/></hp:imgRect>` +
+    `<hp:imgClip left="0" right="${DW}" top="0" bottom="${DH}"/><hp:inMargin left="0" right="0" top="0" bottom="0"/><hp:imgDim dimwidth="${DW}" dimheight="${DH}"/>` +
+    `<hc:img binaryItemIDRef="${binId}" bright="0" contrast="0" effect="REAL_PIC" alpha="0"/><hp:effects/>` +
+    `<hp:sz width="${W}" height="${H}" widthRelTo="ABSOLUTE" heightRelTo="ABSOLUTE" protect="0"/>` +
+    `<hp:pos treatAsChar="1" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="LEFT" vertOffset="0" horzOffset="0"/>` +
+    `<hp:outMargin left="0" right="0" top="0" bottom="0"/><hp:shapeComment/></hp:pic>`;
+}
+const runText = t => ({ xml: t ? `<hp:run charPrIDRef="14"><hp:t>${xmlEsc(t)}</hp:t></hp:run>` : `<hp:run charPrIDRef="14"/>` });
+function fillBlock(block, title, cells) {
+  block = block.replace(/<hp:tbl id="\d+"/, () => `<hp:tbl id="${rid()}"`);
+  return block.replace(/<hp:tc [\s\S]*?<\/hp:tc>/g, tc => {
+    const m = tc.match(/<hp:cellAddr colAddr="(\d+)" rowAddr="(\d+)"\/>/); if (!m) return tc;
+    const key = m[1] + "," + m[2];
+    if (key === "0,0") return tc.replace(/(<hp:run charPrIDRef="19"><hp:t>)[\s\S]*?(<\/hp:t>)/, (_, a, b) => a + xmlEsc(title) + b);
+    if (!(key in cells)) return tc;
+    const c = cells[key];
+    tc = tc.replace(/(<hp:p [^>]*>)[\s\S]*?<\/hp:p>/, (_, open) => (c.photo ? open.replace(/paraPrIDRef="\d+"/, `paraPrIDRef="${PHOTO_PARA}"`) : open) + c.xml + "</hp:p>");
+    if (c.photo) tc = tc.replace('hasMargin="0"', 'hasMargin="1"').replace(/<hp:cellMargin [^>]*\/>/, '<hp:cellMargin left="0" right="0" top="0" bottom="0"/>');
+    return tc;
+  });
+}
+function splitSection(sec) {
+  const TITLE = "<hp:t>사  진  대  지</hp:t>";
+  const t1 = sec.indexOf(TITLE), t2 = sec.indexOf(TITLE, t1 + 1);
+  if (t1 < 0 || t2 < 0) throw new Error("한글 양식에서 사진 쪽을 찾지 못했습니다.");
+  const s1 = sec.lastIndexOf("<hp:p ", t1), s2 = sec.lastIndexOf("<hp:p ", t2);
+  const tblEnd = sec.indexOf("</hp:tbl>", t2), e2 = sec.indexOf("</hp:p>", tblEnd) + "</hp:p>".length;
+  // 원본은 표지가 길어서 첫 사진 쪽이 저절로 다음 쪽으로 넘어갔다. 공사명이 짧으면 표지에 붙으므로 강제로 쪽을 나눈다.
+  const first = sec.slice(s1, s2).replace(/^(<hp:p [^>]*?)pageBreak="0"/, '$1pageBreak="1"');
+  return { cover: sec.slice(0, s1), first, next: sec.slice(s2, e2), tail: sec.slice(e2) };
+}
+async function photoBytes(id, mode, ratio) {
+  const img = await loadImage(state.photos.get(id).url);
+  const W = 1200, H = Math.round(W / ratio), c = canvas(W, H);
+  drawFit(c.getContext("2d"), img, W, H, mode);
+  const blob = await new Promise(r => c.toBlob(r, "image/jpeg", 0.85));
+  const bytes = new Uint8Array(await blob.arrayBuffer());
+  setJpegDpi(bytes, 96);
+  return { bytes, pw: W, ph: H };
+}
+// JPEG의 JFIF 머리에 해상도 96dpi를 적는다(브라우저는 '해상도 없음'으로 저장한다).
+function setJpegDpi(b, dpi) {
+  const isJfif = b[0] === 0xFF && b[1] === 0xD8 && b[2] === 0xFF && b[3] === 0xE0 &&
+    b[6] === 0x4A && b[7] === 0x46 && b[8] === 0x49 && b[9] === 0x46 && b[10] === 0;
+  if (!isJfif) return false;
+  b[13] = 1; b[14] = dpi >> 8; b[15] = dpi & 255; b[16] = dpi >> 8; b[17] = dpi & 255;
+  return true;
+}
+async function exportHwpx() {
+  const btn = $("btnHwpx"), st = $("exportStatus");
+  btn.disabled = true; st.classList.remove("err");
+  try {
+    if (!window.JSZip) throw new Error("한글 파일 기능을 불러오지 못했습니다. 인터넷 연결을 확인하고 새로고침해 주세요.");
+    if (!window.__HWPX_TEMPLATE) throw new Error("한글 양식이 들어 있지 않습니다.");
+    const zip = await JSZip.loadAsync(window.__HWPX_TEMPLATE, { base64: true });
+    const title = $("contract").value.trim(), mode = $("fit").value, fallbackDate = $("photoDate").value.trim();
+    const parts = splitSection(await zip.file("Contents/section0.xml").async("string"));
+    // 표지
+    let cover = parts.cover
+      .replace(/(<hp:run charPrIDRef="17"><hp:t>)[\s\S]*?(<\/hp:t><\/hp:run><hp:run charPrIDRef="18"><hp:t>)[\s\S]*?(<\/hp:t>)/, (_, a, b, c) => a + xmlEsc(title) + b + c)
+      .replace(/(<hp:t>\s*상\s+호\s*:\s*)[^<]*/, (_, a) => a + xmlEsc($("company").value.trim()))
+      .replace(/(<hp:t>\s*주\s+소\s*:\s*)[^<]*/, (_, a) => a + xmlEsc($("address").value.trim()))
+      .replace(/(<hp:t>\s*대\s+표\s+이\s+사\s*:\s*)[^<]*/, (_, a) => a + xmlEsc($("ceo").value.trim()))
+      .replace(/<hp:t>[^<]*귀중<\/hp:t>/, () => `<hp:t>${xmlEsc($("recipient").value.trim())} 귀중</hp:t>`);
+    // 사진 쪽
+    const total = state.pairs.reduce((n, p) => n + (p.b != null) + (p.a != null), 0);
+    let done = 0, bin = 0, blocks = "", manifest = "";
+    const dateOf = id => { const ph = state.photos.get(id); return ph.time ? hwpDate(ph.time) : fallbackDate; };
+    for (let i = 0; i < state.pairs.length; i += 2) {
+      const cells = {};
+      for (let k = 0; k < 2; k++) {
+        const p = state.pairs[i + k], rPic = k ? 4 : 1;
+        for (const [side, col] of [["b", 0], ["a", 4]]) {
+          const id = p ? p[side] : null;
+          if (id == null) { cells[`${col},${rPic}`] = runText(""); cells[`${col + 1},${rPic + 1}`] = runText(""); cells[`${col + 1},${rPic + 2}`] = runText(""); continue; }
+          st.textContent = `사진 넣는 중… ${++done} / ${total}`;
+          const binId = "BIN" + String(++bin).padStart(4, "0");
+          const W = CELL_W[col], H = CELL_H;
+          const jpg = await photoBytes(id, mode, W / H);
+          zip.file(`BinData/${binId}.jpg`, jpg.bytes);
+          manifest += `<opf:item id="${binId}" href="BinData/${binId}.jpg" media-type="image/jpeg" isEmbeded="1"/>`;
+          cells[`${col},${rPic}`] = { photo: true, xml: `<hp:run charPrIDRef="14">${picXml(binId, W, H, jpg.pw, jpg.ph)}<hp:t/></hp:run>` };
+          cells[`${col + 1},${rPic + 1}`] = runText(dateOf(id));
+          cells[`${col + 1},${rPic + 2}`] = runText(capOf(state.photos.get(id)));
+        }
+      }
+      blocks += fillBlock(i === 0 ? parts.first : parts.next, title, cells);
+    }
+    const sec = (cover + blocks + parts.tail).replace(/<hp:linesegarray>[\s\S]*?<\/hp:linesegarray>/g, "");
+    zip.file("Contents/section0.xml", sec);
+    // 사진 칸 전용 문단 모양: 14번(가운데 정렬)을 복사해 줄 간격만 100%로
+    let head = await zip.file("Contents/header.xml").async("string");
+    const pp14 = head.match(/<hh:paraPr id="14"[\s\S]*?<\/hh:paraPr>/);
+    if (!pp14 || head.includes(`<hh:paraPr id="${PHOTO_PARA}"`)) throw new Error("한글 양식의 문단 모양이 예상과 다릅니다.");
+    const ppPhoto = pp14[0].replace('id="14"', `id="${PHOTO_PARA}"`).replace(/(<hh:lineSpacing type=")[A-Z_]+(" value=")\d+/g, "$1PERCENT$2100");
+    head = head.replace(/<hh:paraProperties itemCnt="(\d+)">/, (_, n) => `<hh:paraProperties itemCnt="${+n + 1}">`).replace("</hh:paraProperties>", ppPhoto + "</hh:paraProperties>");
+    zip.file("Contents/header.xml", head);
+    let hpf = await zip.file("Contents/content.hpf").async("string");
+    hpf = hpf.replace("</opf:manifest>", manifest + "</opf:manifest>").replace(/<opf:title>[^<]*<\/opf:title>/, `<opf:title>${xmlEsc(title)}</opf:title>`);
+    zip.file("Contents/content.hpf", hpf);
+    zip.file("mimetype", "application/hwp+zip", { compression: "STORE" });
+    st.textContent = "한글 파일을 만드는 중…";
+    const blob = await zip.generateAsync({ type: "blob", compression: "DEFLATE", mimeType: "application/hwp+zip" });
+    const name = `사진대지_${(title || "공사").replace(/[\\/:*?"<>|]/g, "")}.hwpx`;
+    st.textContent = await saveFile(blob, name);
+  } catch (e) {
+    st.textContent = e?.message || "한글 파일을 만들지 못했습니다."; st.classList.add("err");
+  } finally { btn.disabled = false; }
+}
+
+/* ---------- 이벤트 ---------- */
+function clearAll(silent) {
+  for (const p of state.photos.values()) if (p.url.startsWith("blob:")) URL.revokeObjectURL(p.url);
+  state.photos.clear(); state.pairs = []; state.example = false; simCache.clear();
+  if (!silent) { setStatus(""); render(); }
+}
+for (const [zone, input, group] of [["dropBefore", "fileBefore", "before"], ["dropDuring", "fileDuring", "during"], ["dropAfter", "fileAfter", "after"], ["dropMixed", "fileMixed", "mixed"]]) {
+  const z = $(zone);
+  $(input).addEventListener("change", e => { addFiles(e.target.files, group); e.target.value = ""; });
+  z.addEventListener("dragover", e => { e.preventDefault(); z.classList.add("over"); });
+  z.addEventListener("dragleave", () => z.classList.remove("over"));
+  z.addEventListener("drop", e => { e.preventDefault(); z.classList.remove("over"); addFiles(e.dataTransfer.files, group); });
+}
+$("pairs").addEventListener("click", e => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.pick != null) return openPicker(+t.dataset.pick, t.dataset.side);
+  const i = +t.dataset.i, P = state.pairs;
+  if (t.dataset.act === "up" && i > 0) [P[i - 1], P[i]] = [P[i], P[i - 1]];
+  if (t.dataset.act === "down" && i < P.length - 1) [P[i + 1], P[i]] = [P[i], P[i + 1]];
+  if (t.dataset.act === "split") { const a = P[i].a; P[i].a = null; const np = newPair(null, a); np.loc = P[i].loc; P.splice(i + 1, 0, np); }
+  if (t.dataset.act === "del") P.splice(i, 1);
+  if (t.dataset.act === "swap") return swapSides(i);
+  render();
+});
+/* 사진을 끌어다 다른 칸에 놓으면 맞바꿈 */
+$("pairs").addEventListener("dragstart", e => {
+  const t = e.target.closest(".thumb[data-id]"); if (!t) return;
+  e.dataTransfer.setData("text/plain", "photo:" + t.dataset.id); e.dataTransfer.effectAllowed = "move";
+});
+$("pairs").addEventListener("dragover", e => {
+  const t = e.target.closest(".thumb[data-pick]"); if (!t) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = "move"; t.classList.add("over");
+});
+$("pairs").addEventListener("dragleave", e => { const t = e.target.closest(".thumb"); if (t) t.classList.remove("over"); });
+$("pairs").addEventListener("drop", e => {
+  const t = e.target.closest(".thumb[data-pick]"); if (!t) return;
+  e.preventDefault(); t.classList.remove("over");
+  const v = e.dataTransfer.getData("text/plain");
+  if (v.startsWith("photo:")) placePhoto(+v.slice(6), +t.dataset.pick, t.dataset.side);
+});
+$("pairs").addEventListener("input", e => {
+  const t = e.target;
+  if (t.dataset.pid) state.photos.get(+t.dataset.pid).cap = t.value;      // 내용은 사진에 붙는다
+  else if (t.dataset.k) state.pairs[+t.dataset.i][t.dataset.k] = t.value;
+});
+$("dlgCands").addEventListener("click", e => { const c = e.target.closest(".cand"); if (c) choose(+c.dataset.id); });
+$("dlgClose").addEventListener("click", () => $("dlg").close());
+$("dlgEmpty").addEventListener("click", emptySlot);
+$("btnRematch").addEventListener("click", rematch);
+$("btnSort").addEventListener("click", () => { if (state.numbered) rematch(); else { sortPairs(); render(); } });
+$("btnApply").addEventListener("click", () => {
+  for (const ph of state.photos.values()) ph.cap = null;   // 모든 사진 내용을 기본값(종류별 설명 / 번호 뒤 글자)으로
+  render();
+});
+$("btnClear").addEventListener("click", () => clearAll());
+$("btnDropExample").addEventListener("click", () => clearAll());
+$("btnHwpx").addEventListener("click", exportHwpx);
+for (const id of ["capBefore", "capDuring", "capAfter"]) $(id).addEventListener("change", render);
+(() => {
+  const d = new Date(); $("date").value = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.`;
+  $("photoDate").value = hwpDate(d);
+})();
+
+/* 예시 사진(window.__EXAMPLES 가 있을 때만) */
+(async () => {
+  const ex = window.__EXAMPLES || [];
+  if (!ex.length) return render();
+  for (const e of ex) {
+    const img = await loadImage(e.src);
+    const id = ++state.seq;
+    state.photos.set(id, { id, name: e.name, num: parseNum(e.name), url: e.src, group: e.group, time: null, gps: null, fileTime: null,
+      portrait: img.naturalHeight > img.naturalWidth, desc: describe(img), thumb: await thumbOf(img) });
+  }
+  state.example = true; rematch();
+})();
+</script>
